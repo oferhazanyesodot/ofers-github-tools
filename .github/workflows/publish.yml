@@ -34,7 +34,7 @@ concurrency:
 
 env:
   MANIFEST: manifest.json
-  ZIP: dist/ofers-github-tools-{v}.zip # {v} = version
+  PACKAGE: dist/ofers-github-tools-{v}.zip # {v} = version. Not "ZIP": the zip command reads $ZIP as options.
 
 jobs:
   publish:
@@ -53,7 +53,7 @@ jobs:
         run: |
           v=$(node -p "require('./$MANIFEST').version")
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "zip=${ZIP//\{v\}/$v}" >> "$GITHUB_OUTPUT"
+          echo "zip=${PACKAGE//\{v\}/$v}" >> "$GITHUB_OUTPUT"
           if [ "$STATUS_ONLY" = true ]; then
             echo "new=false" >> "$GITHUB_OUTPUT"
           elif git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
