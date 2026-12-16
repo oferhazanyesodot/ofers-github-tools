@@ -10,6 +10,7 @@
  *   CWS_PUBLISHER_ID=…                        Developer Dashboard → Publisher → Settings
  *   CWS_EXTENSION_ID=…                        the item's 32-letter ID
  *   node .github/cws-publish.js dist/<package>.zip [--upload-only]
+ *   node .github/cws-publish.js --status      only print the item's store status
  *
  * The item must already exist (first version uploaded by hand, listing and
  * privacy tabs filled in). A key never leaves this process except to
@@ -72,11 +73,15 @@ async function main() {
   if (!CWS_ACCESS_TOKEN && !CWS_SERVICE_ACCOUNT_KEY) missing.unshift("CWS_ACCESS_TOKEN or CWS_SERVICE_ACCOUNT_KEY");
   if (missing.length) throw new Error(`missing: ${missing.join(", ")}`);
 
-  const zip = process.argv.slice(2).find((a) => !a.startsWith("--"));
-  if (!zip || !fs.existsSync(zip)) throw new Error(`zip not found: ${zip || "(none given)"}`);
-
   const token = CWS_ACCESS_TOKEN || (await accessToken(JSON.parse(CWS_SERVICE_ACCOUNT_KEY)));
   const item = `publishers/${encodeURIComponent(CWS_PUBLISHER_ID)}/items/${encodeURIComponent(CWS_EXTENSION_ID)}`;
+
+  if (process.argv.includes("--status")) {
+    return console.log(JSON.stringify(await call(token, "GET", `${API}/v2/${item}:fetchStatus`), null, 2));
+  }
+
+  const zip = process.argv.slice(2).find((a) => !a.startsWith("--"));
+  if (!zip || !fs.existsSync(zip)) throw new Error(`zip not found: ${zip || "(none given)"}`);
 
   console.log(`Uploading ${zip}…`);
   let up = await call(token, "POST", `${API}/upload/v2/${item}:upload`, fs.readFileSync(zip), { "content-type": "application/zip" });
