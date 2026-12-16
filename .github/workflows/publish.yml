@@ -1,0 +1,101 @@
+# Publishes to the Chrome Web Store when main has a version that isn't released yet:
+# bump "version" in manifest.json, push (or merge) to main, done.
+# Tests, builds, uploads, submits for review, then tags v<version> and makes a GitHub Release.
+#
+# Google sign-in is keyless: GitHub's OIDC token is exchanged through Workload
+# Identity Federation for a short-lived token of the publishing service account.
+# Only this account's repos, on main or v* tags, can use it. Repository variables
+# (no secrets): GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT,
+# CWS_PUBLISHER_ID, CWS_EXTENSION_ID. Until all four are set, nothing is published.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths: ["manifest.json"]
+  workflow_dispatch:
+    inputs:
+      upload_only:
+        description: "Upload to the store without submitting for review (no tag, no release)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # tag + GitHub Release
+  id-token: write # keyless Google sign-in
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  MANIFEST: manifest.json
+  ZIP: dist/ofers-github-tools-{v}.zip # {v} = version
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: New version?
+        id: v
+        run: |
+          v=$(node -p "require('./$MANIFEST').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "zip=${ZIP//\{v\}/$v}" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "::notice::v$v is already released; bump \"version\" in $MANIFEST to publish."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          ready=true
+          for k in GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT CWS_PUBLISHER_ID CWS_EXTENSION_ID; do
+            [ -n "${!k}" ] || { echo "::notice::$k is not set: not publishing."; ready=false; }
+          done
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+
+      - name: Build
+        if: steps.v.outputs.new == 'true'
+        run: node scripts/build.js
+
+      - name: Google sign-in (keyless)
+        if: steps.v.outputs.new == 'true' && steps.v.outputs.ready == 'true'
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      - name: Upload to the Chrome Web Store and submit for review
+        if: steps.v.outputs.new == 'true' && steps.v.outputs.ready == 'true'
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          UPLOAD_ONLY: ${{ inputs.upload_only && '--upload-only' || '' }}
+        run: node .github/cws-publish.js "${{ steps.v.outputs.zip }}" $UPLOAD_ONLY
+
+      - name: Tag and GitHub Release
+        if: steps.v.outputs.new == 'true' && steps.v.outputs.ready == 'true' && !inputs.upload_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          gh release create "v$V" dist/*.zip --target "$GITHUB_SHA" \
+            --title "v$V" --notes "Submitted to the Chrome Web Store for review." --generate-notes
