@@ -27,6 +27,7 @@ export const elements = {
   showNewTag: document.getElementById("show-new-tag"),
   showRepoOwner: document.getElementById("show-repo-owner"),
   groupBySharedBranch: document.getElementById("group-shared-branch"),
+  groupStacks: document.getElementById("group-stacks"),
   fullTimestampTooltip: document.getElementById("full-timestamp-tooltip"),
   openInCurrentTab: document.getElementById("open-in-current-tab"),
   reuseExistingTab: document.getElementById("reuse-existing-tab"),

@@ -20,6 +20,7 @@ Automatically maintains a bookmark folder with your open Pull Requests.
 - **Draft indicator** — `[DRAFT]` prefix on draft PRs
 - **Hide drafts** — optionally hide draft PRs from the popup list
 - **Group by repo** — optional subfolders per repository
+- **Stacked PRs** — PRs based on another open PR's branch (e.g. `dev ← part-1 ← part-2`) get a `Stack · <name>` subfolder, top of the stack first, with `[k/n]` positions
 - **Desktop notifications** for new PRs
 - **Stale PR detection** — moves untouched PRs to "Old PRs" subfolder
 - **Configurable query** — presets for "My PRs", "Review Requested", "Assigned", "Mentions"
@@ -41,6 +42,7 @@ Monitors your GitHub Copilot AI credit consumption with projections.
 ### General
 
 - **PR list in popup** — click to open, copy URL, relative timestamps
+- **Stacked PRs in popup** — on by default. PRs chained by base branch in one repo are grouped into a collapsible stack (newest on top) with a `k/n` position badge. A ⚠ marks a PR whose base branch isn't trunk and has no open PR in your list (e.g. the parent merged but it wasn't retargeted). With "Group linked branches" on too, stacks in different repos that share branch names are nested under one linked group.
 - **Badge count** — number of open PRs on the extension icon
 - **Light/dark mode** — follows system theme
 - **Import/export settings** — share config as JSON
@@ -51,6 +53,7 @@ Monitors your GitHub Copilot AI credit consumption with projections.
 The extension uses your existing GitHub browser session cookies. No API tokens or OAuth registrations needed.
 
 - **PR sync**: Fetches `github.com/pulls?q=...` with `Accept: application/json` to get structured PR data
+- **Branches (linked branches / stacks)**: Fetches each PR's hovercard once and reads its `base ← head` refs (falling back to the PR page JSON); cached per PR and refreshed when the PR is updated (e.g. retargeted) or an earlier lookup came back empty
 - **Copilot tracking**: Fetches `github.com/settings/copilot/features` and parses the "Usage this cycle" counter from the HTML
 - **Revert file**: Loads the GitHub edit page to extract a CSRF token, fetches the file from the base branch, and submits the edit form — same as manually editing via the GitHub web UI
 - **Reset to commit**: Generates the `gh api` command for force-pushing a branch to a specific SHA
@@ -158,6 +161,7 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   │   └── reset-commit.js      Reset branch to commit button
 │   ├── fetcher/
 │   │   ├── index.js              PR fetch strategies (JSON + HTML fallback)
+│   │   ├── branches.js           Head/base branch enrichment (cached per PR)
 │   │   └── parser.js            JSON payload parser
 │   ├── copilot/
 │   │   ├── fetcher.js            Copilot usage page scraper
@@ -166,6 +170,7 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   │   └── index.js              Bookmark folder sync engine
 │   ├── shared/
 │   │   ├── constants.js          Shared constants
+│   │   ├── grouping.js           Stacked-PR and linked-branch grouping (pure)
 │   │   ├── settings.js           Settings management
 │   │   └── status.js            Sync status persistence
 │   ├── offscreen/
@@ -192,6 +197,7 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   ├── create-icons.js           Icon generation
 │   └── build.js                  Universal build (Chrome + Firefox, one zip)
 ├── screenshots/                  Store screenshot generation (dev-only)
+├── tests/                        Unit tests — `npm test` (node:test)
 ├── PRIVACY.md                    Privacy policy
 └── README.md
 ```

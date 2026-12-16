@@ -39,9 +39,9 @@ export async function fetchPRs() {
 
   const merged = mergePRs(entries, results);
 
-  // Only spend per-PR requests resolving branch names when the user has the
-  // linked-branch grouping turned on (grouping is the only consumer).
-  if (settings.groupBySharedBranch) {
+  // Only spend per-PR requests resolving branch names when a grouping that
+  // needs them (linked branches or stacked PRs) is turned on.
+  if (settings.groupBySharedBranch || settings.groupStacks) {
     return await enrichWithBranches(merged);
   }
   return merged;

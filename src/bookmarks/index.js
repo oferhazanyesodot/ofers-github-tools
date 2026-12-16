@@ -6,10 +6,17 @@
  *  - Incremental updates
  *  - Draft indicators
  *  - Group by repo (subfolders)
+ *  - Stacked PRs (a subfolder per stack, top of the stack first)
  *  - Stale PR detection (move old PRs to subfolder)
  */
 
 import { getSettings } from "../shared/settings.js";
+import { splitStacks } from "../shared/grouping.js";
+
+// Stack subfolders are recognized by this title prefix so the other layout
+// passes leave them alone and stale ones can be pruned.
+const STACK_PREFIX = "Stack · ";
+const isStackFolder = (title) => (title || "").startsWith(STACK_PREFIX);
 
 /**
  * Synchronize the bookmark folder with the given PR list.
@@ -67,8 +74,8 @@ export async function synchronizeBookmarks(prs) {
     await syncHybridByRepo(rootFolder, current, settings, settings.autoGroupThreshold);
   } else {
     // Clean up any leftover repo subfolders from when groupByRepo was enabled
-    await removeSubfolders(rootFolder.id, ["Old PRs"]);
-    await syncFlat(rootFolder, current, settings);
+    await removeSubfolders(rootFolder.id, ["Old PRs"], isStackFolder);
+    await syncLeaf(rootFolder, current, settings);
   }
 
   // Handle stale PRs.
@@ -84,7 +91,60 @@ export async function synchronizeBookmarks(prs) {
 
 // ─── Flat Sync ───────────────────────────────────────────────────────────────
 
-async function syncFlat(folder, prs, settings) {
+/**
+ * Sync one folder's contents: loose PRs as bookmarks plus, when stacked-PR
+ * grouping is on, a subfolder per stack. Stack folders that no longer apply
+ * (stack gone, or the setting turned off) are removed.
+ */
+async function syncLeaf(folder, prs, settings) {
+  if (!settings.groupStacks) {
+    await pruneStackFolders(folder.id, new Set());
+    await syncFlat(folder, prs, settings);
+    return;
+  }
+
+  const { stacks, loose } = splitStacks(prs);
+  const titles = stackFolderTitles(stacks);
+  await pruneStackFolders(folder.id, new Set(titles));
+  await syncFlat(folder, loose, settings);
+
+  for (let i = 0; i < stacks.length; i++) {
+    const stackFolder = await getOrCreateFolder(titles[i], folder.id);
+    const positions = new Map(stacks[i].items.map((it) => [it.pr.url, `${it.position}/${it.total}`]));
+    await syncFlat(stackFolder, stacks[i].prs, settings, positions);
+  }
+}
+
+/**
+ * Folder title per stack ("Stack · Support assistant"), disambiguated with the
+ * repo and then the root PR number when labels collide.
+ */
+function stackFolderTitles(stacks) {
+  const count = (list) => list.reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map());
+  let titles = stacks.map((s) => `${STACK_PREFIX}${s.label}`);
+  let dupes = count(titles);
+  titles = titles.map((t, i) => (dupes.get(t) > 1 ? `${t} · ${stacks[i].repo}` : t));
+  dupes = count(titles);
+  return titles.map((t, i) => {
+    if (dupes.get(t) <= 1) return t;
+    const root = stacks[i].prs[stacks[i].prs.length - 1];
+    return `${t} #${root.number}`;
+  });
+}
+
+async function pruneStackFolders(parentId, keep) {
+  const children = await chrome.bookmarks.getChildren(parentId);
+  for (const child of children) {
+    if (!child.url && isStackFolder(child.title) && !keep.has(child.title)) {
+      await chrome.bookmarks.removeTree(child.id);
+    }
+  }
+}
+
+/**
+ * @param {Map<string, string>} [positions] - url → "k/n" stack position prefix
+ */
+async function syncFlat(folder, prs, settings, positions) {
   const existing = await chrome.bookmarks.getChildren(folder.id);
 
   const existingByUrl = new Map();
@@ -103,7 +163,7 @@ async function syncFlat(folder, prs, settings) {
 
   // Add new / update changed
   for (const pr of prs) {
-    const desiredTitle = formatTitle(pr, settings);
+    const desiredTitle = formatTitle(pr, settings, positions?.get(pr.url));
     const bm = existingByUrl.get(pr.url);
 
     if (bm) {
@@ -159,7 +219,7 @@ async function syncGroupedBySource(rootFolder, prs, settings) {
 
   for (const [label, sourcePrs] of bySource) {
     const folder = await getOrCreateFolder(label, rootFolder.id);
-    await syncFlat(folder, sourcePrs, settings);
+    await syncLeaf(folder, sourcePrs, settings);
   }
 }
 
@@ -198,7 +258,7 @@ async function syncHybridByRepo(rootFolder, prs, settings, threshold) {
       // A top-level bookmark that should now live in a subfolder — remove it
       // here (syncFlat on the subfolder will recreate it).
       if (!looseUrls.has(child.url)) await chrome.bookmarks.remove(child.id);
-    } else if (child.title !== "Old PRs" && !groupedRepos.has(child.title)) {
+    } else if (child.title !== "Old PRs" && !isStackFolder(child.title) && !groupedRepos.has(child.title)) {
       // A repo subfolder that's no longer grouped (dropped below threshold) —
       // remove it; its PRs, if still open, are now in the loose list.
       await chrome.bookmarks.removeTree(child.id);
@@ -208,12 +268,12 @@ async function syncHybridByRepo(rootFolder, prs, settings, threshold) {
   // Grouped repos → subfolders.
   for (const [repo, repoPrs] of groupedRepos) {
     const repoFolder = await getOrCreateFolder(repo, rootFolder.id);
-    await syncFlat(repoFolder, repoPrs, settings);
+    await syncLeaf(repoFolder, repoPrs, settings);
   }
 
   // Loose PRs → flat at the top level. syncFlat only touches bookmarks (not
   // subfolders), so the grouped subfolders above are left intact.
-  await syncFlat(rootFolder, loosePrs, settings);
+  await syncLeaf(rootFolder, loosePrs, settings);
 }
 
 // ─── Grouped by Repo Sync ────────────────────────────────────────────────────
@@ -255,7 +315,7 @@ async function syncGroupedByRepo(rootFolder, prs, settings) {
   // Sync each repo subfolder
   for (const [repo, repoPrs] of byRepo) {
     const repoFolder = await getOrCreateFolder(repo, rootFolder.id);
-    await syncFlat(repoFolder, repoPrs, settings);
+    await syncLeaf(repoFolder, repoPrs, settings);
   }
 }
 
@@ -421,14 +481,14 @@ async function clearAndRemoveFolder(name, parentId) {
  * Remove all subfolders inside a parent, except those in the preserve list.
  * Used when switching from grouped mode to flat mode.
  */
-async function removeSubfolders(parentId, preserve = []) {
+async function removeSubfolders(parentId, preserve = [], keepIf = () => false) {
   const children = await chrome.bookmarks.getChildren(parentId);
   const preserveSet = new Set(preserve);
 
   for (const child of children) {
     // A folder has no url property (or it's undefined/empty)
     const isFolder = !child.url;
-    if (isFolder && !preserveSet.has(child.title)) {
+    if (isFolder && !preserveSet.has(child.title) && !keepIf(child.title)) {
       try {
         await chrome.bookmarks.removeTree(child.id);
       } catch (e) {
@@ -456,8 +516,11 @@ async function reorderBookmarks(folderId, prs) {
 /**
  * Format a PR into its bookmark title.
  */
-function formatTitle(pr, settings) {
+function formatTitle(pr, settings, position) {
   let title = `${pr.repo} - ${pr.title}`;
+  if (position) {
+    title = `[${position}] ${title}`;
+  }
   if (settings.showDraftIndicator && pr.isDraft) {
     title = `[DRAFT] ${title}`;
   }

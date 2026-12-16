@@ -1,6 +1,7 @@
 import { getSettings, togglePinnedPR, togglePinnedGroup } from "../shared/settings.js";
 import { elements } from "./dom.js";
 import { copySvg, escapeHtml, formatDate } from "./format.js";
+import { buildLayout, capLayout } from "../shared/grouping.js";
 
 // Kept in module scope so event handlers can re-render after a pin toggle.
 let currentSettings = null;
@@ -43,8 +44,9 @@ export async function loadPRList() {
 
   const pinned = new Set(settings.pinnedPRs || []);
   const sorted = sortPRs(prs, settings.sortOrder, pinned);
-  const capped = settings.maxPRs > 0 ? sorted.slice(0, settings.maxPRs) : sorted;
-  const hiddenCount = sorted.length - capped.length;
+  // Group before capping so a stack or linked group is never cut in half.
+  const layout = buildLayout(sorted, { stacks: settings.groupStacks, linked: settings.groupBySharedBranch });
+  const { nodes, shown: capped, hidden: hiddenCount } = capLayout(layout, settings.maxPRs);
 
   elements.prList.classList.toggle("compact", settings.density === "compact");
 
@@ -53,14 +55,9 @@ export async function loadPRList() {
   for (const pr of prs) for (const s of pr.sources || []) distinctSources.add(s);
   const showSources = distinctSources.size > 1;
 
-  const renderItem = (pr) => renderPRItem(pr, settings, pinned, newUrls, showSources, readUrls);
+  const renderItem = (node) => renderPRItem(node.pr, settings, pinned, newUrls, showSources, readUrls, node);
 
-  let html;
-  if (settings.groupBySharedBranch) {
-    html = renderGrouped(capped, renderItem, pinned);
-  } else {
-    html = capped.map(renderItem).join("");
-  }
+  let html = nodes.map((node) => renderNode(node, renderItem, pinned)).join("");
   if (hiddenCount > 0) {
     html += `<div class="pr-more">+${hiddenCount} more</div>`;
   }
@@ -105,109 +102,98 @@ function date(value) {
 }
 
 /**
- * Normalize the key used to link PRs across repos. Prefer the branch name
- * (what actually ties work together across repos); fall back to the title when
- * the payload didn't carry a branch. Case/whitespace-insensitive.
+ * Render one layout unit: a loose PR, a stack, or a linked (cross-repo) group.
  */
-function groupKey(pr) {
-  const raw = (pr.branch && pr.branch.trim()) || pr.title || "";
-  return raw.trim().toLowerCase();
+function renderNode(node, renderItem, pinned) {
+  if (node.type === "stack") return renderStack(node, renderItem, pinned);
+  if (node.type === "linked") return renderLinked(node, renderItem, pinned);
+  return renderItem(node);
 }
 
 /**
- * A human label for a group heading: the branch name when we have one,
- * otherwise the shared title.
+ * A linked group bundles PRs that share a branch across 2+ repos. Its children
+ * may themselves be stacks (one per repo), rendered nested.
  */
-function groupLabel(prs) {
-  const withBranch = prs.find((pr) => pr.branch && pr.branch.trim());
-  return withBranch ? withBranch.branch.trim() : (prs[0].title || "");
+function renderLinked(node, renderItem, pinned) {
+  const label = escapeHtml(node.label);
+  return renderGroupShell({
+    key: node.key,
+    className: "pr-group",
+    icon: linkedIconSvg(),
+    label,
+    count: `${node.repoCount} repos`,
+    tip: `${label} across ${node.repoCount} repositories`,
+    prs: node.prs,
+    pinned,
+    body: node.children.map((child) => renderNode(child, renderItem, pinned)).join(""),
+  });
 }
 
 /**
- * Render the list with "linked branch" grouping: any key shared by 2+ PRs
- * across distinct repos is rendered under a single collapsible-looking header;
- * everything else is rendered flat. Group order follows the position of each
- * group's first (already-sorted) member, interleaved with ungrouped items so
- * the overall sort order is preserved.
+ * A stack: PRs chained by base branch in one repo, top of the stack first.
  */
-function renderGrouped(prs, renderItem, pinned = new Set()) {
-  const buckets = new Map();
-  for (const pr of prs) {
-    const key = groupKey(pr);
-    if (!key) continue;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(pr);
-  }
-
-  // A bucket only counts as a group when the branch spans 2+ distinct repos.
-  const grouped = new Set();
-  for (const [key, items] of buckets) {
-    const repos = new Set(items.map((pr) => (pr.repoFullName || pr.repo || "").toLowerCase()));
-    if (items.length >= 2 && repos.size >= 2) {
-      grouped.add(key);
-    }
-  }
-
-  const emittedGroups = new Set();
-  const out = [];
-  for (const pr of prs) {
-    const key = groupKey(pr);
-    if (grouped.has(key)) {
-      // Emit the whole group once, at the position of its first member.
-      if (emittedGroups.has(key)) continue;
-      emittedGroups.add(key);
-      const items = buckets.get(key);
-      out.push(renderGroup(key, groupLabel(items), items, renderItem, pinned));
-    } else {
-      out.push(renderItem(pr));
-    }
-  }
-  return out.join("");
+function renderStack(node, renderItem, pinned) {
+  const label = escapeHtml(node.label);
+  const repo = escapeHtml(node.repo);
+  return renderGroupShell({
+    key: node.key,
+    className: "pr-group pr-stack",
+    icon: stackIconSvg(),
+    label: `${label} <span class="pr-group-repo">${repo}</span>`,
+    count: `${node.items.length} stacked`,
+    tip: `Stack of ${node.items.length} PRs in ${repo}`,
+    prs: node.prs,
+    pinned,
+    body: node.items.map(renderItem).join(""),
+  });
 }
 
 /**
- * Wrap a set of linked PRs in a group container with a header showing the
- * shared branch and how many repos it spans. The header is a click target that
- * collapses/expands the members; when collapsed only the header row shows.
+ * Shared group container: a header that collapses/expands the members, with a
+ * star (pins every member) and a copy-all-URLs button.
  */
-function renderGroup(key, label, items, renderItem, pinned = new Set()) {
-  const repoCount = new Set(items.map((pr) => (pr.repoFullName || pr.repo || "").toLowerCase())).size;
+function renderGroupShell({ key, className, icon, label, count, tip, prs, pinned, body }) {
   const collapsed = collapsedGroups.has(key);
-  const groupClass = collapsed ? "pr-group collapsed" : "pr-group";
-  const tip = collapsed
-    ? `Expand — ${escapeHtml(label)} across ${repoCount} repositories`
-    : `Collapse — ${escapeHtml(label)} across ${repoCount} repositories`;
-
-  // The group star is "active" only when every member PR is pinned.
-  const urls = items.map((pr) => pr.url);
+  const urls = prs.map((pr) => pr.url);
   const allPinned = urls.length > 0 && urls.every((u) => pinned.has(u));
   // Space-delimited: newlines don't survive HTML attribute parsing, but URLs
   // never contain spaces, so we split on whitespace when reading back.
   const urlData = escapeHtml(urls.join(" "));
+  const keyAttr = escapeHtml(key);
 
   return `
-    <div class="${groupClass}" data-group="${escapeHtml(key)}">
-      <div class="pr-group-header" data-group="${escapeHtml(key)}" title="${tip}">
+    <div class="${className}${collapsed ? " collapsed" : ""}" data-group="${keyAttr}">
+      <div class="pr-group-header" data-group="${keyAttr}" title="${collapsed ? "Expand" : "Collapse"} — ${tip}">
         <svg class="pr-group-chevron" viewBox="0 0 16 16" fill="currentColor" width="10" height="10">
           <path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/>
         </svg>
-        <svg class="pr-group-icon" viewBox="0 0 16 16" fill="currentColor" width="12" height="12">
-          <path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.492 2.492 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/>
-        </svg>
-        <span class="pr-group-label">${escapeHtml(label)}</span>
-        <span class="pr-group-count">${repoCount} repos</span>
+        ${icon}
+        <span class="pr-group-label">${label}</span>
+        <span class="pr-group-count">${count}</span>
         <div class="pr-group-pin ${allPinned ? "active" : ""}" data-urls="${urlData}" title="${allPinned ? "Unstar group" : "Star whole group"}">
           ${starSvg(allPinned)}
         </div>
-        <div class="pr-group-copy" data-urls="${urlData}" title="Copy all ${items.length} PR URLs">
+        <div class="pr-group-copy" data-urls="${urlData}" title="Copy all ${prs.length} PR URLs">
           ${copySvg()}
         </div>
       </div>
       <div class="pr-group-items">
-        ${items.map(renderItem).join("")}
+        ${body}
       </div>
     </div>
   `;
+}
+
+function linkedIconSvg() {
+  return `<svg class="pr-group-icon" viewBox="0 0 16 16" fill="currentColor" width="12" height="12">
+          <path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.492 2.492 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/>
+        </svg>`;
+}
+
+function stackIconSvg() {
+  return `<svg class="pr-group-icon" viewBox="0 0 16 16" fill="currentColor" width="12" height="12">
+          <path d="M7.122.392a1.75 1.75 0 0 1 1.756 0l5.003 2.902c.83.481.83 1.68 0 2.162L8.878 8.358a1.75 1.75 0 0 1-1.756 0L2.119 5.456a1.251 1.251 0 0 1 0-2.162ZM8.125 1.69a.248.248 0 0 0-.25 0l-4.63 2.685 4.63 2.685a.248.248 0 0 0 .25 0l4.63-2.685ZM1.601 7.789a.75.75 0 0 1 1.025-.273l5.249 3.044a.248.248 0 0 0 .25 0l5.249-3.044a.75.75 0 0 1 .752 1.298l-5.248 3.044a1.75 1.75 0 0 1-1.756 0L1.874 8.814A.75.75 0 0 1 1.6 7.789Zm0 3.5a.75.75 0 0 1 1.025-.273l5.249 3.044a.248.248 0 0 0 .25 0l5.249-3.044a.75.75 0 0 1 .752 1.298l-5.248 3.044a1.75 1.75 0 0 1-1.756 0l-5.248-3.044a.75.75 0 0 1-.273-1.025Z"/>
+        </svg>`;
 }
 
 /**
@@ -400,9 +386,10 @@ function setCopyAllVisible(visible) {
   if (elements.copyAllButton) elements.copyAllButton.classList.toggle("hidden", !visible);
 }
 
-function renderPRItem(pr, settings, pinned = new Set(), newSet = new Set(), showSources = false, readSet = new Set()) {
+function renderPRItem(pr, settings, pinned = new Set(), newSet = new Set(), showSources = false, readSet = new Set(), node = {}) {
   const isPinned = pinned.has(pr.url);
-  const itemClass = isPinned ? "pr-item pinned" : "pr-item";
+  const indent = node.indent ? ` stack-indent-${node.indent}` : "";
+  const itemClass = (isPinned ? "pr-item pinned" : "pr-item") + indent;
   const iconClass = pr.isDraft ? "pr-icon draft" : "pr-icon";
   const draftBadge = pr.isDraft ? '<span class="draft-badge">DRAFT</span>' : "";
   const numberPrefix = settings.showPRNumber && pr.number ? `<span class="pr-number">#${pr.number}</span> ` : "";
@@ -412,6 +399,12 @@ function renderPRItem(pr, settings, pinned = new Set(), newSet = new Set(), show
     : "";
   const newTag = settings.showNewTag && newSet.has(pr.url) ? '<span class="new-badge">NEW</span>' : "";
   const sourceTags = showSources ? renderSourceTags(pr) : "";
+  const stackPos = node.position
+    ? `<span class="pr-stack-pos" title="${escapeHtml(stackPosTip(pr, node))}">${node.position}/${node.total}</span>`
+    : "";
+  const broken = node.broken
+    ? `<span class="pr-stack-broken" title="${escapeHtml(`Based on ${pr.baseBranch} — no open PR for that branch in your list (parent merged or not retargeted?)`)}">⚠</span>`
+    : "";
 
   return `
     <div class="${itemClass}" data-url="${escapeHtml(pr.url)}">
@@ -422,6 +415,8 @@ function renderPRItem(pr, settings, pinned = new Set(), newSet = new Set(), show
       <div class="pr-content">
         <div class="pr-title">${newTag}${numberPrefix}${escapeHtml(pr.title)}</div>
         <div class="pr-meta">
+          ${broken}
+          ${stackPos}
           <span class="pr-repo" title="${escapeHtml(pr.repoFullName || pr.repo)}">${escapeHtml(repoLabel(pr, settings))}</span>
           ${sourceTags}
           ${draftBadge}
@@ -446,6 +441,11 @@ function renderPRItem(pr, settings, pinned = new Set(), newSet = new Set(), show
 function repoLabel(pr, settings) {
   if (settings.showRepoOwner && pr.repoFullName) return pr.repoFullName;
   return pr.repo;
+}
+
+function stackPosTip(pr, node) {
+  const where = `${node.position} of ${node.total} in stack`;
+  return pr.branch && pr.baseBranch ? `${where} · ${pr.baseBranch} ← ${pr.branch}` : where;
 }
 
 /**

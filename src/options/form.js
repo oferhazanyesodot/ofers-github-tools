@@ -65,6 +65,7 @@ export function readFormSettings() {
     showNewTag: elements.showNewTag.checked,
     showRepoOwner: elements.showRepoOwner.checked,
     groupBySharedBranch: elements.groupBySharedBranch.checked,
+    groupStacks: elements.groupStacks.checked,
     fullTimestampTooltip: elements.fullTimestampTooltip.checked,
     openInCurrentTab: elements.openInCurrentTab.checked,
     reuseExistingTab: elements.reuseExistingTab.checked,
@@ -130,6 +131,7 @@ function applyFormSettings(settings) {
   elements.showNewTag.checked = settings.showNewTag;
   elements.showRepoOwner.checked = settings.showRepoOwner;
   elements.groupBySharedBranch.checked = settings.groupBySharedBranch;
+  elements.groupStacks.checked = settings.groupStacks;
   elements.fullTimestampTooltip.checked = settings.fullTimestampTooltip;
   elements.openInCurrentTab.checked = settings.openInCurrentTab;
   elements.reuseExistingTab.checked = settings.reuseExistingTab;

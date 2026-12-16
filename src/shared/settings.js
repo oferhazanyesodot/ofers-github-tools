@@ -42,6 +42,7 @@ export const DEFAULTS = {
   showNewTag: true, // tag PRs that appeared since the previous sync
   showRepoOwner: false, // show "owner/repo" instead of just "repo"
   groupBySharedBranch: false, // group PRs that share a branch name across 2+ repos ("linked branches")
+  groupStacks: true, // group stacked PRs (a PR based on another listed PR's branch) in the popup and bookmarks
   fullTimestampTooltip: false, // always show exact date-time in the age tooltip
   openInCurrentTab: false, // open PRs in the current tab instead of a new one
   reuseExistingTab: true, // focus an already-open tab for the PR instead of duplicating
@@ -92,6 +93,7 @@ export async function getSettings() {
     showNewTag: s.showNewTag ?? DEFAULTS.showNewTag,
     showRepoOwner: s.showRepoOwner ?? DEFAULTS.showRepoOwner,
     groupBySharedBranch: s.groupBySharedBranch ?? DEFAULTS.groupBySharedBranch,
+    groupStacks: s.groupStacks ?? DEFAULTS.groupStacks,
     fullTimestampTooltip: s.fullTimestampTooltip ?? DEFAULTS.fullTimestampTooltip,
     openInCurrentTab: s.openInCurrentTab ?? DEFAULTS.openInCurrentTab,
     reuseExistingTab: s.reuseExistingTab ?? DEFAULTS.reuseExistingTab,

@@ -71,6 +71,7 @@ const files = [
   "src/shared/status.js",
   "src/shared/theme.js",
   "src/shared/os-scheme.js",
+  "src/shared/grouping.js",
   "src/bookmarks/index.js",
   "src/fetcher/index.js",
   "src/fetcher/parser.js",

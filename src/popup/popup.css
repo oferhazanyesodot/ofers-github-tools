@@ -455,6 +455,41 @@ h1 {
 
 .pr-list.compact .pr-group-header { padding: 6px 8px; min-height: 28px; font-size: 10px; }
 
+/* ─── Stacked PRs ───────────────────────────────────────────────────────── */
+
+/* A stack nested inside a linked group sits flush with its siblings. */
+.pr-group .pr-stack { margin: 0; }
+
+.pr-group-header .pr-group-repo {
+  font-weight: 500;
+  opacity: 0.75;
+  margin-left: 4px;
+}
+
+/* Position within the stack ("2/6"), newest on top. */
+.pr-item .pr-stack-pos {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--accent);
+  background: var(--accent-soft, rgba(31, 111, 235, 0.12));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Base branch is not trunk and has no open PR in the list. */
+.pr-item .pr-stack-broken {
+  flex-shrink: 0;
+  color: #bf8700;
+  font-size: 11px;
+  cursor: help;
+}
+
+/* Where a stack forks (two PRs on the same base), indent the side branch. */
+.pr-item.stack-indent-1 { padding-left: 20px; }
+.pr-item.stack-indent-2 { padding-left: 32px; }
+
 /* ─── Unread dot ────────────────────────────────────────────────────────── */
 
 .pr-unread {
