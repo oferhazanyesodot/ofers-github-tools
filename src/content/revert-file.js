@@ -286,6 +286,7 @@
     menuObserverActive = true;
 
     const observer = new MutationObserver(() => {
+      if (!window.oferTools?.isPRPage()) return;
       const menus = document.querySelectorAll('ul[role="menu"]');
       for (const menu of menus) {
         if (menu.querySelector(`.${REVERT_ITEM_CLASS}`)) continue;

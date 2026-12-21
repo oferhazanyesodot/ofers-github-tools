@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ofer's GitHub Tools",
-  "version": "2.11.0",
+  "version": "2.11.1",
   "description": "Sync GitHub pull requests to bookmarks, track Copilot usage, and add practical pull request review tools.",
   "permissions": [
     "bookmarks",
@@ -41,7 +41,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://github.com/*/pull/*"
+        "https://github.com/*"
       ],
       "js": [
         "src/content/shared.js",

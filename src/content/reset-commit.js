@@ -172,7 +172,8 @@
   let commitObserver = null;
 
   function init() {
-    if (!window.oferTools?.isPRPage()) return;
+    // Start observing on any GitHub page: GitHub navigates to PRs without a
+    // full page load, and injectCommitResetButtons() checks the URL itself.
     injectCommitResetButtons();
 
     // Observe for new timeline items (lazy-loaded commits)
