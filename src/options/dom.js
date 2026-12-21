@@ -31,6 +31,8 @@ export const elements = {
   fullTimestampTooltip: document.getElementById("full-timestamp-tooltip"),
   openInCurrentTab: document.getElementById("open-in-current-tab"),
   reuseExistingTab: document.getElementById("reuse-existing-tab"),
+  autoViewTests: document.getElementById("auto-view-tests"),
+  autoViewPatterns: document.getElementById("auto-view-patterns"),
   badgeEnabled: document.getElementById("badge-enabled"),
   badgeMode: document.getElementById("badge-mode"),
   copilotTracking: document.getElementById("copilot-tracking"),

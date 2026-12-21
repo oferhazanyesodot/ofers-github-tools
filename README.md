@@ -9,6 +9,7 @@ A Chrome extension that bundles personal GitHub productivity tools into one ligh
 Tools that inject directly into GitHub's PR review interface.
 
 - **Toggle All Viewed** — click the progress circle next to "X / Y viewed" to mark all files as viewed (or clear all). Clicks each checkbox sequentially with progress feedback.
+- **Auto-view test files** — on the Files changed tab, test files (`*.test.*`, `*.spec.*`, `e2e/`, `__tests__/`, … — editable in Options) are marked as viewed automatically so review starts on the real code. Un-mark one yourself and it stays un-marked until you reload the page; files GitHub resets after new commits are marked again.
 - **Revert File** — in the 3-dot menu on any file in the diff, a "Revert file" option restores it to the base branch version with a single click. Creates a commit automatically on the PR branch.
 - **Reset to Commit** — a small ↩ icon next to every commit SHA in the PR timeline. Click it to get a ready-to-paste `gh` CLI command that resets the branch to that commit.
 
@@ -156,7 +157,9 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   │   └── revert-file.js        Web-based file revert service
 │   ├── content/
 │   │   ├── shared.js             Shared dialogs, banners, and page helpers
+│   │   ├── test-patterns.js      Test-file pattern matcher (shared with settings)
 │   │   ├── viewed-toggle.js      Toggle all files viewed/unviewed
+│   │   ├── auto-view-tests.js    Auto-mark test files as viewed
 │   │   ├── revert-file.js        Revert file menu injection
 │   │   └── reset-commit.js      Reset branch to commit button
 │   ├── fetcher/

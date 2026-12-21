@@ -2,6 +2,11 @@
  * Settings management — read/write user configuration from chrome.storage.sync.
  */
 
+// Classic script shared with the content scripts; defines globalThis.oferTestPatterns.
+import "../content/test-patterns.js";
+
+const DEFAULT_TEST_PATTERNS = globalThis.oferTestPatterns.DEFAULT_PATTERNS.join("\n");
+
 export const DEFAULTS = {
   query: "is:pr state:open archived:false sort:updated-desc author:@me",
   // Multiple search queries are fetched together and merged (de-duplicated by
@@ -46,6 +51,10 @@ export const DEFAULTS = {
   fullTimestampTooltip: false, // always show exact date-time in the age tooltip
   openInCurrentTab: false, // open PRs in the current tab instead of a new one
   reuseExistingTab: true, // focus an already-open tab for the PR instead of duplicating
+
+  // ─── PR review (content scripts on github.com) ─────────────────────────────
+  autoViewTests: true, // auto-mark test files as viewed on a PR's Files changed tab
+  autoViewPatterns: DEFAULT_TEST_PATTERNS, // one pattern per line (see src/content/test-patterns.js)
 
   // ─── Badge ─────────────────────────────────────────────────────────────────
   badgeEnabled: true, // when false, no toolbar badge text is shown
@@ -97,6 +106,9 @@ export async function getSettings() {
     fullTimestampTooltip: s.fullTimestampTooltip ?? DEFAULTS.fullTimestampTooltip,
     openInCurrentTab: s.openInCurrentTab ?? DEFAULTS.openInCurrentTab,
     reuseExistingTab: s.reuseExistingTab ?? DEFAULTS.reuseExistingTab,
+
+    autoViewTests: s.autoViewTests ?? DEFAULTS.autoViewTests,
+    autoViewPatterns: s.autoViewPatterns ?? DEFAULTS.autoViewPatterns,
 
     badgeEnabled: s.badgeEnabled ?? DEFAULTS.badgeEnabled,
     badgeMode: s.badgeMode ?? DEFAULTS.badgeMode,

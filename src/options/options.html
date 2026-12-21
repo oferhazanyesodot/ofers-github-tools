@@ -193,6 +193,22 @@
       </div>
     </section>
 
+    <!-- PR review -->
+    <section class="card">
+      <div class="card-title">
+        Auto-view test files
+        <label class="toggle card-toggle" title="Auto-mark test files as viewed on a PR's Files changed tab">
+          <input type="checkbox" class="toggle-input" id="auto-view-tests" data-feature-card checked>
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <div class="field-stack">
+        <label for="auto-view-patterns">Test file patterns</label>
+        <textarea id="auto-view-patterns" rows="6" spellcheck="false"></textarea>
+      </div>
+      <p class="hint">One per line. <code>*.test.*</code> matches file names, <code>e2e/</code> matches a folder anywhere in the path, <code>**</code> spans folders. Un-mark a file yourself and it stays un-marked until you reload the page.</p>
+    </section>
+
     <!-- PR List -->
     <section class="card">
       <div class="card-title">PR List</div>

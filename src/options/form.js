@@ -69,6 +69,8 @@ export function readFormSettings() {
     fullTimestampTooltip: elements.fullTimestampTooltip.checked,
     openInCurrentTab: elements.openInCurrentTab.checked,
     reuseExistingTab: elements.reuseExistingTab.checked,
+    autoViewTests: elements.autoViewTests.checked,
+    autoViewPatterns: elements.autoViewPatterns.value,
     badgeEnabled: elements.badgeEnabled.checked,
     badgeMode: elements.badgeMode.value || DEFAULTS.badgeMode,
   };
@@ -135,6 +137,8 @@ function applyFormSettings(settings) {
   elements.fullTimestampTooltip.checked = settings.fullTimestampTooltip;
   elements.openInCurrentTab.checked = settings.openInCurrentTab;
   elements.reuseExistingTab.checked = settings.reuseExistingTab;
+  elements.autoViewTests.checked = settings.autoViewTests;
+  elements.autoViewPatterns.value = settings.autoViewPatterns;
   elements.badgeEnabled.checked = settings.badgeEnabled;
   elements.badgeMode.value = settings.badgeMode;
 }
