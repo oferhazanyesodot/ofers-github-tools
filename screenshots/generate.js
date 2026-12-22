@@ -1,6 +1,7 @@
 /**
  * Generate realistic Chrome Web Store screenshots by rendering the real popup
- * and options UI with fully simulated data (no real PRs/repos), across themes.
+ * (list, search and settings panel) with fully simulated data (no real
+ * PRs/repos), across themes.
  *
  * Drives the locally-installed Chrome via puppeteer-core so it can wait for the
  * async UI (PR list, Copilot card) to finish rendering before capturing.
@@ -61,39 +62,57 @@ function stage() {
   copyDir(path.join(ROOT, "src"), path.join(STAGE, "src"));
   copyDir(path.join(ROOT, "demo"), path.join(STAGE, "demo"));
 
-  // Options host: inject demo chrome stub before options.js.
-  const optionsHtml = fs.readFileSync(path.join(STAGE, "src/options/options.html"), "utf8");
-  fs.writeFileSync(
-    path.join(STAGE, "src/options/options-screenshot.html"),
-    optionsHtml.replace(
-      '<script src="options.js" type="module">',
-      '<script src="options-demo.js"></script>\n  <script src="options.js" type="module">'
-    )
-  );
-  fs.copyFileSync(path.join(__dirname, "options-demo.js"), path.join(STAGE, "src/options/options-demo.js"));
-
-  // Popup host: inject demo stub + deterministic entry (static imports).
+  // Popup host: the real popup.js, with the demo chrome stub loaded first.
   const popupHtml = fs.readFileSync(path.join(STAGE, "src/popup/popup.html"), "utf8");
   fs.writeFileSync(
     path.join(STAGE, "src/popup/popup-screenshot.html"),
-    popupHtml.replace(
-      '<script src="popup.js" type="module">',
-      '<script src="popup-demo.js"></script>\n  <script src="popup-screenshot-entry.js" type="module">'
-    )
+    popupHtml.replace('<script src="popup.js" type="module">', '<script src="popup-demo.js"></script>\n  <script src="popup.js" type="module">')
   );
   fs.copyFileSync(path.join(STAGE, "demo/popup-demo.js"), path.join(STAGE, "src/popup/popup-demo.js"));
-  fs.copyFileSync(path.join(__dirname, "popup-screenshot-entry.js"), path.join(STAGE, "src/popup/popup-screenshot-entry.js"));
 }
 
+// Steps run on the page before a capture.
+const openSettings = async (page) => {
+  await page.click("#options-btn");
+  await page.waitForSelector("#settings-body .set-row");
+};
+const openCopilotPage = async (page) => {
+  await openSettings(page);
+  await page.evaluate(() =>
+    [...document.querySelectorAll("#settings-body .set-link")].find((b) => b.textContent.includes("Copilot")).click(),
+  );
+  await page.waitForSelector("#settings-body .segmented");
+};
+const search = (text) => async (page) => {
+  await page.type("#search", text);
+  await new Promise((r) => setTimeout(r, 300));
+};
+const expandCopilot = async (page) => {
+  await page.click("#copilot-toggle");
+};
+const hoverSecondRow = async (page) => {
+  await page.hover(".pr-item:nth-of-type(2) .pr-content");
+};
 
-
+const POPUP = "src/popup/popup-screenshot.html";
 const shots = [
-  { file: "src/popup/popup-screenshot.html", q: "demo=1&theme=dark", out: "popup-dark.png", w: 412, h: 760, waitFor: ".pr-item", selector: "body" },
-  { file: "src/popup/popup-screenshot.html", q: "demo=1&theme=light", out: "popup-light.png", w: 412, h: 760, waitFor: ".pr-item", selector: "body" },
-  { file: "src/popup/popup-screenshot.html", q: "demo=1&theme=hello-kitty", out: "popup-kitty.png", w: 412, h: 760, waitFor: ".pr-item", selector: "body" },
-  { file: "src/options/options-screenshot.html", q: "theme=dark", out: "options-dark.png", w: 1120, h: 940, waitFor: ".card", selector: null },
-  { file: "src/options/options-screenshot.html", q: "theme=light", out: "options-light.png", w: 1120, h: 940, waitFor: ".card", selector: null },
-];
+  { q: "theme=dark", out: "popup-dark.png" },
+  { q: "theme=light", out: "popup-light.png" },
+  { q: "theme=hello-kitty", out: "popup-kitty.png" },
+  { q: "theme=light", out: "popup-copilot-light.png", before: expandCopilot },
+  { q: "theme=dark", out: "hover-dark.png", before: hoverSecondRow },
+  { q: "theme=light", out: "search-light.png", before: search("north") },
+  { q: "theme=light", out: "search-copy-light.png", before: search("copy") },
+  { q: "theme=dark", out: "search-settings-dark.png", before: search("theme") },
+  { q: "theme=light", out: "settings-light.png", before: openSettings },
+  { q: "theme=dark", out: "settings-dark.png", before: openSettings },
+  { q: "theme=light", out: "settings-copilot-light.png", before: openCopilotPage },
+  { q: "theme=dark", out: "settings-queries-dark.png", before: async (page) => {
+    await openSettings(page);
+    await page.click("#settings-body .set-link");
+    await page.waitForSelector("#settings-body .q-row");
+  } },
+].map((s) => ({ file: POPUP, w: 380, h: 600, waitFor: ".pr-item", selector: "body", ...s, q: `demo=1&${s.q}` }));
 
 (async () => {
   stage();
@@ -120,6 +139,8 @@ const shots = [
     } catch {
       console.warn(`  (warning: '${s.waitFor}' not found for ${s.out})`);
     }
+    if (s.before) await s.before(page);
+    await page.addStyleTag({ content: "input { caret-color: transparent; }" });
     // Small settle for canvas/sparkline paint.
     await new Promise((r) => setTimeout(r, 400));
 

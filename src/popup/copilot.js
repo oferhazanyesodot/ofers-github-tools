@@ -1,40 +1,48 @@
 import { getSettings, saveSettings } from "../shared/settings.js";
 import { elements } from "./dom.js";
 import { sparklineColor, sparklineFill } from "./format.js";
+import { formatCredits, shortDate } from "../copilot/projection.js";
 
+/**
+ * Copilot sits in the footer as one line (bar + percentage + status). Clicking
+ * it opens the details: projection, burn rate, sparkline and any fetch error.
+ * The open/closed state is the `copilotCollapsed` setting.
+ */
 export function bindCopilotActions() {
-  elements.copilotCollapse.addEventListener("click", async (event) => {
-    event.stopPropagation();
-    const isCollapsed = elements.copilotBody.classList.toggle("collapsed");
-    elements.copilotCollapse.textContent = isCollapsed ? "▸" : "▾";
-
+  elements.copilotToggle.addEventListener("click", async () => {
+    const collapsed = !elements.copilotBody.classList.contains("collapsed");
+    setCollapsed(collapsed);
     const settings = await getSettings();
-    settings.copilotCollapsed = isCollapsed;
+    settings.copilotCollapsed = collapsed;
     await saveSettings(settings);
+    if (!collapsed) await renderSparkline();
   });
 
-  elements.copilotTitle.addEventListener("click", () => {
+  elements.copilotTitle.addEventListener("click", (event) => {
+    event.preventDefault();
     chrome.tabs.create({ url: "https://github.com/settings/copilot/features" });
   });
 }
 
+function setCollapsed(collapsed) {
+  elements.copilotBody.classList.toggle("collapsed", collapsed);
+  elements.copilotToggle.setAttribute("aria-expanded", String(!collapsed));
+  elements.copilotToggle.title = collapsed ? "Show Copilot details" : "Hide Copilot details";
+}
+
+const STATUS_WORD = { good: "on track", warning: "tight", danger: "over pace" };
+
 export async function loadCopilotUsage() {
   const settings = await getSettings();
-  if (!settings.copilotTracking) {
-    elements.copilotUsage.classList.add("hidden");
-    return;
-  }
-
   const data = await chrome.storage.local.get("copilotUsage");
   const usage = data.copilotUsage;
-  if (!usage) {
+  if (!settings.copilotTracking || !usage) {
     elements.copilotUsage.classList.add("hidden");
     return;
   }
 
   elements.copilotUsage.classList.remove("hidden");
-  elements.copilotBody.classList.toggle("collapsed", settings.copilotCollapsed);
-  elements.copilotCollapse.textContent = settings.copilotCollapsed ? "▸" : "▾";
+  setCollapsed(settings.copilotCollapsed);
 
   const hasUsageData = typeof usage.used === "number" && typeof usage.limit === "number";
 
@@ -45,9 +53,8 @@ export async function loadCopilotUsage() {
     elements.copilotError.classList.add("hidden");
   }
 
-  // If we only have an error and no usage numbers, stop after showing it.
   if (!hasUsageData) {
-    elements.copilotStats.textContent = "—";
+    elements.copilotStats.textContent = "unavailable";
     elements.copilotBarContainer.classList.add("hidden");
     elements.copilotDetails.textContent = "";
     elements.copilotProjection.textContent = "";
@@ -57,24 +64,43 @@ export async function loadCopilotUsage() {
   elements.copilotBarContainer.classList.remove("hidden");
 
   const { used, limit, percentage, daysUntilReset, projection } = usage;
+  const status = projection?.status || "good";
   const remaining = limit - used;
-  elements.copilotStats.textContent = `${used.toLocaleString()} / ${limit.toLocaleString()}`;
+
   elements.copilotBar.style.width = `${Math.min(percentage, 100)}%`;
-  elements.copilotBar.className = `copilot-bar ${projection?.status || "good"}`;
+  elements.copilotBar.className = `copilot-bar ${status}`;
+  elements.copilotBarProjected.style.width = projection ? `${Math.min(projection.projectedPercentage, 100)}%` : "0";
   elements.copilotBarContainer.title = `${used.toLocaleString()} used / ${remaining.toLocaleString()} remaining of ${limit.toLocaleString()} credits`;
 
-  if (projection) {
-    elements.copilotBarProjected.style.width = `${Math.min(projection.projectedPercentage, 100)}%`;
-    elements.copilotBarProjected.className = `copilot-bar-projected ${projection.status}`;
-  }
+  // One line: "71% · tight"; the details say what to do about it.
+  elements.copilotStats.innerHTML = "";
+  elements.copilotStats.append(`${percentage}% · `);
+  const word = document.createElement("span");
+  word.className = status;
+  word.textContent = STATUS_WORD[status] || status;
+  elements.copilotStats.append(word);
 
-  elements.copilotDetails.textContent = `${percentage}% used · Resets in ${daysUntilReset} days · ~${projection?.dailyRate || 0} credits/workday · ${projection?.workdaysRemaining || 0} workdays left`;
-  if (projection) {
-    elements.copilotProjection.textContent = projection.message;
-    elements.copilotProjection.className = `copilot-projection ${projection.status}`;
-  }
+  elements.copilotProjection.textContent = projection?.message || "";
+  elements.copilotProjection.className = `copilot-projection ${status}`;
+  elements.copilotDetails.textContent = projection ? detailLine(projection, used, limit, daysUntilReset) : "";
 
-  await renderSparkline();
+  if (!settings.copilotCollapsed) await renderSparkline();
+}
+
+function detailLine(p, used, limit, daysUntilReset) {
+  const reset = p.resetAt ? shortDate(p.resetAt) : `in ${daysUntilReset} days`;
+  const parts = [
+    `${formatCredits(used)} / ${formatCredits(limit)} used`,
+    `forecast ${p.lowPercentage === p.highPercentage ? `${p.projectedPercentage}%` : `${p.lowPercentage}–${p.highPercentage}%`} by ${reset}`,
+  ];
+  const average = `you average ${formatCredits(p.averageRate ?? p.dailyRate)} a workday`;
+  // Warning and danger messages already name the budget.
+  if (p.status === "good" && p.budgetPerWorkday != null && p.workdaysRemaining > 0) {
+    parts.push(`${formatCredits(p.budgetPerWorkday)} left per workday, ${average}`);
+  } else if (p.dailyRate > 0) {
+    parts.push(average);
+  }
+  return parts.join(" · ");
 }
 
 function renderError(error, hasUsageData) {
@@ -90,7 +116,7 @@ function renderError(error, hasUsageData) {
 
   const line = document.createElement("div");
   line.className = "copilot-error-msg";
-  line.textContent = `⚠️ ${prefix}: ${error.message}${statusPart} · ${time}`;
+  line.textContent = `${prefix}: ${error.message}${statusPart} · ${time}`;
   elements.copilotError.appendChild(line);
 
   if (error.url) {

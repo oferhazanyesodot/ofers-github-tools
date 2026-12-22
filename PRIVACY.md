@@ -1,6 +1,8 @@
-# Privacy Policy — Ofer's GitHub Tools
+# Privacy Policy — Quickpull
 
-**Last updated:** August 2026
+**Last updated:** December 2026
+
+Quickpull was previously called "Ofer's GitHub Tools".
 
 ## Summary
 

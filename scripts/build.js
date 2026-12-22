@@ -54,14 +54,11 @@ const files = [
   "src/popup/format.js",
   "src/popup/status.js",
   "src/popup/pr-list.js",
+  "src/popup/frecency.js",
   "src/popup/copilot.js",
   "src/popup/popup.css",
-  manifest.options_ui.page,
-  "src/options/options.js",
-  "src/options/dom.js",
-  "src/options/form.js",
-  "src/options/toast.js",
-  "src/options/options.css",
+  "src/popup/settings-schema.js",
+  "src/popup/settings-panel.js",
   ...manifest.content_scripts.flatMap((s) => s.js),
   // Offscreen document — Chrome-only at runtime, harmless in the Firefox package.
   "src/offscreen/offscreen.html",
@@ -105,7 +102,7 @@ for (const rel of [...new Set(files)]) {
 }
 
 // ─── Zip ─────────────────────────────────────────────────────────────────────
-const archive = path.join(DIST, `ofers-github-tools-${manifest.version}.zip`);
+const archive = path.join(DIST, `quickpull-${manifest.version}.zip`);
 fs.rmSync(archive, { force: true });
 if (process.platform === "win32") {
   execFileSync("powershell", [

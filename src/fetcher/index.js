@@ -31,13 +31,16 @@ export async function fetchPRs() {
   const settings = await getSettings();
   const entries = resolveQueries(settings); // [{ label, query }]
 
-  const results = await Promise.all(entries.map((e) => fetchForQuery(e.query)));
+  const [results, statuses] = await Promise.all([
+    Promise.all(entries.map((e) => fetchForQuery(e.query))),
+    fetchStatuses(entries),
+  ]);
 
   // If every query reports "not logged in", surface that. A single logged-in
   // query is enough to treat the session as authenticated.
   if (results.every((r) => r === null)) return null;
 
-  const merged = mergePRs(entries, results);
+  const merged = mergePRs(entries, results).map((pr) => ({ ...pr, ...statuses.get(pr.url) }));
 
   // Only spend per-PR requests resolving branch names when a grouping that
   // needs them (linked branches or stacked PRs) is turned on.
@@ -61,6 +64,40 @@ async function fetchForQuery(query) {
 
   // Strategy 2: HTML fallback
   return await tryFetchHTML(url);
+}
+
+// Review and CI state aren't in the dashboard payload, but the dashboard
+// honours GitHub's search qualifiers. Running each query again with one
+// qualifier at a time tells which PRs are approved, have changes requested,
+// or have passing, failing or running checks. That costs a fixed number of
+// requests per query, however many PRs there are.
+const STATUS_QUALIFIERS = [
+  { field: "review", value: "approved", qualifier: "review:approved" },
+  { field: "review", value: "changes_requested", qualifier: "review:changes_requested" },
+  { field: "checks", value: "failure", qualifier: "status:failure" },
+  { field: "checks", value: "pending", qualifier: "status:pending" },
+  { field: "checks", value: "success", qualifier: "status:success" },
+];
+
+/**
+ * Look up review and CI state for every query's PRs. A lookup that fails just
+ * leaves that state out; it never fails the sync.
+ * @returns {Promise<Map<string, {review?: string, checks?: string}>>} by PR URL
+ */
+async function fetchStatuses(entries) {
+  const lookups = entries.flatMap((e) =>
+    STATUS_QUALIFIERS.map((s) => ({ ...s, url: buildPRUrl(`${e.query} ${s.qualifier}`) })));
+  const lists = await Promise.all(lookups.map((l) => tryFetchJSON(l.url)));
+  const byUrl = new Map();
+  lists.forEach((list, i) => {
+    if (!Array.isArray(list)) return;
+    const { field, value } = lookups[i];
+    for (const pr of list) {
+      if (!pr?.url) continue;
+      byUrl.set(pr.url, { ...byUrl.get(pr.url), [field]: value });
+    }
+  });
+  return byUrl;
 }
 
 /**
@@ -122,7 +159,7 @@ async function tryFetchJSON(url) {
 
     return undefined; // signal: try HTML fallback
   } catch (err) {
-    console.warn("[GitHub PR Bookmarks] JSON fetch failed:", err.message);
+    console.warn("[Quickpull] JSON fetch failed:", err.message);
     return undefined;
   }
 }

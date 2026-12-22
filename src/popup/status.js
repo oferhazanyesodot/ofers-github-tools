@@ -1,31 +1,42 @@
-import { getSettings } from "../shared/settings.js";
 import { elements } from "./dom.js";
 import { relativeTime } from "./format.js";
 
+/**
+ * The footer always says when the last sync ran. The banner under the search
+ * box only appears when something needs attention (no sync yet, an error, or
+ * signed out of GitHub).
+ */
 export async function loadStatus() {
   const data = await chrome.storage.local.get("lastSync");
   const sync = data.lastSync;
 
+  const showBanner = (className, text) => {
+    elements.status.className = `status ${className}`;
+    elements.status.textContent = text;
+  };
+  const hideBanner = () => elements.status.classList.add("hidden");
+
   if (!sync) {
-    elements.status.className = "status unknown";
-    elements.status.textContent = "No sync yet. Click Sync Now to start.";
+    elements.syncState.className = "sync-state";
+    elements.syncState.textContent = "Not synced yet";
+    showBanner("unknown", "No sync yet. Run “Sync now” to fetch your pull requests.");
     return;
   }
 
-  elements.status.className = `status ${sync.state}`;
+  elements.syncState.className = `sync-state ${sync.state}`;
 
-  if (sync.state === "ok" && sync.timestamp) {
-    elements.status.textContent = `${sync.message} (${relativeTime(sync.timestamp)})`;
+  if (sync.state === "ok") {
+    hideBanner();
+    elements.syncState.textContent = sync.timestamp ? `Synced ${relativeTime(sync.timestamp)}` : "Synced";
+    elements.syncState.title = sync.message || "";
   } else if (sync.state === "error") {
-    elements.status.textContent = `Error: ${sync.message}`;
+    showBanner("error", `Sync failed: ${sync.message}`);
+    elements.syncState.textContent = "Sync failed";
   } else if (sync.state === "not_logged_in") {
-    elements.status.textContent = "Not logged in to GitHub. Sign in at github.com first.";
+    showBanner("not_logged_in", "Not signed in to GitHub. Sign in at github.com, then sync again.");
+    elements.syncState.textContent = "Signed out";
   } else {
-    elements.status.textContent = sync.message || "Unknown state.";
+    showBanner("unknown", sync.message || "Unknown state.");
+    elements.syncState.textContent = "";
   }
-}
-
-export async function updateFooter() {
-  const { intervalMinutes } = await getSettings();
-  elements.footer.textContent = `Syncs every ${intervalMinutes} minute${intervalMinutes === 1 ? "" : "s"} · Alt+Shift+P to sync`;
 }

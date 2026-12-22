@@ -20,10 +20,25 @@ chrome.runtime.onStartup.addListener(initialize);
 
 // Keep the toolbar icon in sync with the theme whenever settings are saved.
 // storage.onChanged wakes the worker even if it was idle, so this is more
-// reliable than depending on a runtime message from the options page.
+// reliable than depending on a runtime message from the popup.
+// Settings that change what is fetched, bookmarked or badged. When one of
+// them changes, reschedule the alarm and sync (debounced, so a burst of edits
+// in the popup's settings panel syncs once).
+const RESYNC_KEYS = [
+  "query", "queries", "intervalMinutes", "badgeEnabled", "badgeMode", "bookmarksEnabled", "folderName",
+  "groupByRepo", "autoGroupThreshold", "staleThresholdDays", "excludeRepos", "showDraftPRs", "groupStacks",
+  "copilotTracking", "copilotWeekend",
+];
+let resyncTimer = null;
+
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "sync" && changes.settings) {
-    refreshThemeIcon();
+  if (area !== "sync" || !changes.settings) return;
+  refreshThemeIcon();
+  const before = changes.settings.oldValue || {};
+  const after = changes.settings.newValue || {};
+  if (RESYNC_KEYS.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) {
+    clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(() => setupAlarm().then(syncPRs), 1500);
   }
 });
 
@@ -38,14 +53,6 @@ chrome.commands.onCommand.addListener(async (command) => {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === "syncNow") {
     syncPRs().then(() => sendResponse({ done: true }));
-    return true;
-  }
-
-  if (message.action === "settingsChanged") {
-    refreshThemeIcon()
-      .then(setupAlarm)
-      .then(syncPRs)
-      .then(() => sendResponse({ done: true }));
     return true;
   }
 

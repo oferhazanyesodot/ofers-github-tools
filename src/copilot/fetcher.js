@@ -69,7 +69,7 @@ export async function fetchCopilotUsage() {
 
     return { usage, error: null };
   } catch (err) {
-    console.warn("[GitHub PR Bookmarks] Copilot usage fetch failed:", err.message);
+    console.warn("[Quickpull] Copilot usage fetch failed:", err.message);
     return fail(err.message || "Network request failed", url);
   }
 }

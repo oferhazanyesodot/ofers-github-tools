@@ -452,7 +452,7 @@ async function removeRootFolder(name) {
       try {
         await chrome.bookmarks.removeTree(node.id);
       } catch (e) {
-        console.warn("[GitHub PR Bookmarks] Failed to remove root folder:", e.message);
+        console.warn("[Quickpull] Failed to remove root folder:", e.message);
       }
     }
   }
@@ -471,7 +471,7 @@ async function clearAndRemoveFolder(name, parentId) {
       try {
         await chrome.bookmarks.removeTree(child.id);
       } catch (e) {
-        console.warn("[GitHub PR Bookmarks] Failed to remove folder:", name, e.message);
+        console.warn("[Quickpull] Failed to remove folder:", name, e.message);
       }
     }
   }
@@ -492,7 +492,7 @@ async function removeSubfolders(parentId, preserve = [], keepIf = () => false) {
       try {
         await chrome.bookmarks.removeTree(child.id);
       } catch (e) {
-        console.warn("[GitHub PR Bookmarks] Failed to remove subfolder:", child.title, e.message);
+        console.warn("[Quickpull] Failed to remove subfolder:", child.title, e.message);
       }
     }
   }
@@ -521,7 +521,7 @@ function formatTitle(pr, settings, position) {
   if (position) {
     title = `[${position}] ${title}`;
   }
-  if (settings.showDraftIndicator && pr.isDraft) {
+  if (pr.isDraft) {
     title = `[DRAFT] ${title}`;
   }
   return title;

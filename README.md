@@ -1,53 +1,56 @@
-# Ofer's GitHub Tools
+# Quickpull
 
-A Chrome extension that bundles personal GitHub productivity tools into one lightweight package — all powered by your existing GitHub session. No OAuth, no tokens, no backend.
+Your open GitHub pull requests, a few keystrokes away. Open the popup, type a few letters, hit Enter.
+
+Quickpull runs on your existing GitHub session: no OAuth, no tokens, no backend. It also keeps a bookmark folder of your PRs, forecasts your Copilot usage, and adds a few review helpers to GitHub's diff view.
 
 ## Features
 
-### PR Review Tools
+### Search-first popup
+
+- **Type to filter**: matches title, repository, number, branch and state ("failing", "approved", "needs changes"). The PRs you open most often rank first. Arrow keys move, Enter opens, `Ctrl+C` copies the highlighted PR's URL, Esc clears.
+- **Open several at once**: `Ctrl+Enter`, `Ctrl`+click or middle-click opens a PR in a background tab and keeps the popup open.
+- **Commands in the same box**: type "sync", "copy" or "settings" to run Sync now, Copy all visible URLs or Settings. They stay hidden until you type, so the list gets the room. The copy icon next to the gear copies the listed PR URLs, and clicking "Synced 2m ago" in the footer syncs.
+- **Filter chips**: All, one per query (Authored, Review requested, …), Pinned, Unread, Stacked. The row only shows when there are at least two ways to narrow the list.
+- **Rows that carry what you need**: CI state (green passing, red failing, amber running), `repo#number`, review state (Approved, Needs changes), which query found it, comment count, age (red when stale), NEW and DRAFT tags. Pin and copy appear on hover. Review and CI state come from re-running each query with GitHub's `review:` and `status:` search filters, so they cost five extra requests per query each sync, however many PRs you have.
+- **Stacked PRs**: PRs chained by base branch in one repo are grouped into a collapsible stack (top of the stack first) with a `k/n` position. A ⚠ marks a PR whose base branch isn't trunk and has no open PR in your list. With "Group a branch across repos" on, stacks in different repos that share branch names are nested under one group.
+- **Themes**: Auto, Light, Dark and Hello Kitty, with six accent colors.
+
+### Settings, inside the popup
+
+There is no separate options page. The gear opens settings in the popup. The first page shows the settings you change most often: queries, sync interval, toolbar badge, notifications, theme, accent and density. Copilot, Bookmarks, Review tools and Advanced are one click deeper. Typing in the search box finds settings too: search "theme" and change it right there.
+
+Backup lives under Advanced: copy your settings as JSON, paste JSON to import, or reset to defaults (pinned PRs are kept).
+
+### Copilot usage forecast
+
+- **Footer line**: credits used this cycle, the forecast at reset, and a status (on track, tight, over pace). Click it for details and a sparkline.
+- **Forecast that follows your week**: it counts real working time (your days off, partial days, the real reset date), weighs the last week against the cycle average, and leans on last cycle's pace while the cycle is young. It shows a range, not one number.
+- **Budget**: how much you can use per workday to finish the cycle, and when you'd run out at your current pace.
+- **No early false alarms**: "over pace" waits until at least five workdays of data exist.
+- **Badge and alerts**: the badge can show Copilot usage, and a notification fires when usage passes your threshold.
+
+### PR bookmark folder
+
+- **Automatic sync** every N minutes (default 5), or `Alt+Shift+P` to sync now
+- **`[DRAFT]` prefix** on draft PRs
+- **Group by repo**: always, or once a repo has a set number of PRs
+- **Stacks**: a `Stack · <name>` subfolder per stack, top first, with `[k/n]` positions
+- **Stale PRs** move to an "Old PRs" subfolder
+- **Never destroys bookmarks on errors**
+
+### PR review tools
 
 Tools that inject directly into GitHub's PR review interface.
 
-- **Toggle All Viewed** — click the progress circle next to "X / Y viewed" to mark all files as viewed (or clear all). Clicks each checkbox sequentially with progress feedback.
-- **Auto-view test files** — on the Files changed tab, test files (`*.test.*`, `*.spec.*`, `e2e/`, `__tests__/`, … — editable in Options) are marked as viewed automatically so review starts on the real code. Un-mark one yourself and it stays un-marked until you reload the page; files GitHub resets after new commits are marked again.
-- **Revert File** — in the 3-dot menu on any file in the diff, a "Revert file" option restores it to the base branch version with a single click. Creates a commit automatically on the PR branch.
-- **Reset to Commit** — a small ↩ icon next to every commit SHA in the PR timeline. Click it to get a ready-to-paste `gh` CLI command that resets the branch to that commit.
+- **Toggle All Viewed**: click the progress circle next to "X / Y viewed" to mark all files as viewed (or clear all).
+- **Auto-view test files**: on the Files changed tab, test files (`*.test.*`, `*.spec.*`, `e2e/`, `__tests__/`, …, editable in settings) are marked as viewed automatically so review starts on the real code. Un-mark one yourself and it stays un-marked until you reload the page.
+- **Revert File**: in the 3-dot menu on any file in the diff, "Revert file" restores it to the base branch version and commits on the PR branch.
+- **Reset to Commit**: a small ↩ next to every commit SHA in the PR timeline gives a ready-to-paste `gh` command that resets the branch to that commit.
 
-### PR Bookmark Folder
+### Keyboard shortcut
 
-Automatically maintains a bookmark folder with your open Pull Requests.
-
-- **Automatic sync** every N minutes (configurable, default 5)
-- **Draft indicator** — `[DRAFT]` prefix on draft PRs
-- **Hide drafts** — optionally hide draft PRs from the popup list
-- **Group by repo** — optional subfolders per repository
-- **Stacked PRs** — PRs based on another open PR's branch (e.g. `dev ← part-1 ← part-2`) get a `Stack · <name>` subfolder, top of the stack first, with `[k/n]` positions
-- **Desktop notifications** for new PRs
-- **Stale PR detection** — moves untouched PRs to "Old PRs" subfolder
-- **Configurable query** — presets for "My PRs", "Review Requested", "Assigned", "Mentions"
-- **Custom folder name**
-- **Keyboard shortcut** — `Alt+Shift+P` to sync instantly
-
-### Copilot Usage Tracker
-
-Monitors your GitHub Copilot AI credit consumption with projections.
-
-- **Usage bar** — visual progress of credits used this cycle
-- **Burn-rate projection** — calculates if you'll run out before reset based on your work schedule
-- **Sparkline chart** — daily usage trend over the billing cycle
-- **Badge color shift** — extension badge turns yellow/red when usage is concerning
-- **Threshold alerts** — desktop notification when usage exceeds configured percentage
-- **Configurable work days** — set 1-7 days/week for accurate projections
-- **Collapsible card** — hide/show in popup, state persisted
-
-### General
-
-- **PR list in popup** — click to open, copy URL, relative timestamps
-- **Stacked PRs in popup** — on by default. PRs chained by base branch in one repo are grouped into a collapsible stack (newest on top) with a `k/n` position badge. A ⚠ marks a PR whose base branch isn't trunk and has no open PR in your list (e.g. the parent merged but it wasn't retargeted). With "Group linked branches" on too, stacks in different repos that share branch names are nested under one linked group.
-- **Badge count** — number of open PRs on the extension icon
-- **Light/dark mode** — follows system theme
-- **Import/export settings** — share config as JSON
-- **Graceful failure** — never destroys bookmarks on errors
+`Alt+Shift+P` syncs now. Change it at `chrome://extensions/shortcuts`, where you can also add one that opens the popup.
 
 ## How It Works
 
@@ -66,11 +69,10 @@ The extension uses your existing GitHub browser session cookies. No API tokens o
 ### Chrome
 
 1. Clone or download this repository
-2. Generate icons (requires Node.js): `node scripts/create-icons.js`
-3. Open `chrome://extensions/`
-4. Enable "Developer mode" (top-right toggle)
-5. Click "Load unpacked" and select the extension root directory
-6. Ensure you are logged in to GitHub in Chrome
+2. Open `chrome://extensions/`
+3. Enable "Developer mode" (top-right toggle)
+4. Click "Load unpacked" and select the extension root directory
+5. Ensure you are logged in to GitHub in Chrome
 
 ### Build (Chrome + Firefox, one package)
 
@@ -80,7 +82,7 @@ Build the universal upload package from the repository root:
 node scripts/build.js
 ```
 
-This produces a single `dist/ofers-github-tools-<version>.zip` that you upload to **both** the Chrome Web Store and Firefox AMO. One manifest serves both browsers: it declares both `background.service_worker` (Chrome) and `background.scripts` (Firefox), plus `browser_specific_settings.gecko` for Firefox. Each browser reads the fields it supports and ignores the rest (works in Chrome 121+ and Firefox 121+). The HTML-parsing fallback feature-detects `DOMParser` vs the Chrome offscreen document at runtime, so no browser-specific code is needed.
+This produces a single `dist/quickpull-<version>.zip` that you upload to **both** the Chrome Web Store and Firefox AMO. One manifest serves both browsers: it declares both `background.service_worker` (Chrome) and `background.scripts` (Firefox), plus `browser_specific_settings.gecko` for Firefox. Each browser reads the fields it supports and ignores the rest (works in Chrome 121+ and Firefox 121+). The HTML-parsing fallback feature-detects `DOMParser` vs the Chrome offscreen document at runtime, so no browser-specific code is needed.
 
 The script copies only extension runtime files, validates the manifest version and description length, and places `manifest.json` at the ZIP root.
 
@@ -88,7 +90,7 @@ Before submitting, provide the public URL for [PRIVACY.md](PRIVACY.md) in each s
 
 ### Publishing to the Chrome Web Store
 
-Bump `"version"` in `manifest.json` and push (or merge) to `main`. The [Publish workflow](.github/workflows/publish.yml) builds `dist/ofers-github-tools-<version>.zip`, uploads it to the Chrome Web Store, submits it for review, then tags `v<version>` and makes a GitHub Release. Pushes that don't change the version publish nothing.
+Bump `"version"` in `manifest.json` and push (or merge) to `main`. The [Publish workflow](.github/workflows/publish.yml) builds `dist/quickpull-<version>.zip`, uploads it to the Chrome Web Store, submits it for review, then tags `v<version>` and makes a GitHub Release. Pushes that don't change the version publish nothing.
 
 Google sign-in is keyless (Workload Identity Federation, service account `cws-publisher` in the "Chrome Web Store publishing" Google Cloud project; only this account's repos, on `main`, can use it). The repository variables `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID` and `CWS_EXTENSION_ID` hold the IDs; there are no secrets. Store listing text and images are still edited in the dashboard.
 
@@ -168,7 +170,7 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   │   └── parser.js            JSON payload parser
 │   ├── copilot/
 │   │   ├── fetcher.js            Copilot usage page scraper
-│   │   └── projection.js        Burn-rate calculation and projections
+│   │   └── projection.js         Workday-aware usage forecast
 │   ├── bookmarks/
 │   │   └── index.js              Bookmark folder sync engine
 │   ├── shared/
@@ -179,25 +181,20 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 │   ├── offscreen/
 │   │   ├── offscreen.html        Offscreen document shell
 │   │   └── offscreen.js         DOM-based HTML parser (fallback)
-│   ├── popup/
-│   │   ├── popup.html            Extension popup
-│   │   ├── popup.css             Popup styles (light/dark)
-│   │   ├── popup.js              Popup orchestration
-│   │   ├── dom.js                Popup DOM bindings
-│   │   ├── status.js             Sync status and footer
-│   │   ├── pr-list.js            Pull request list
-│   │   ├── copilot.js            Copilot usage display
-│   │   └── format.js              Display and SVG helpers
-│   └── options/
-│       ├── options.html           Settings page
-│       ├── options.css            Settings styles
-│       ├── options.js             Settings orchestration
-│       ├── dom.js                 Settings DOM bindings
-│       ├── form.js                Form state and validation
-│       ├── import-export.js        Settings import/export
-│       └── toast.js               Toast notifications
+│   └── popup/
+│       ├── popup.html            Extension popup: search, list, commands, settings
+│       ├── popup.css             Popup styles (light, dark, hello kitty)
+│       ├── popup.js              Search, commands and keyboard navigation
+│       ├── dom.js                Popup DOM bindings
+│       ├── status.js             Sync status and footer
+│       ├── pr-list.js            Pull request list and filter chips
+│       ├── frecency.js           Ranks search results by how often you open each PR
+│       ├── copilot.js            Copilot footer and details
+│       ├── settings-schema.js    Every setting: page, type, label, keywords
+│       ├── settings-panel.js     In-popup settings pages and settings search
+│       └── format.js             Display and SVG helpers
 ├── scripts/
-│   ├── create-icons.js           Icon generation
+│   ├── create-icons.js           Icon generation (SVG rendered by local Chrome)
 │   └── build.js                  Universal build (Chrome + Firefox, one zip)
 ├── screenshots/                  Store screenshot generation (dev-only)
 ├── tests/                        Unit tests — `npm test` (node:test)
@@ -207,7 +204,7 @@ No `identity`, `tabs`, or `scripting` permissions requested.
 
 ## Attribution
 
-Inspired by [PR Live Folder](https://github.com/shiruten/pr-live-folder) by shiruten. The PR bookmark sync concept and incremental folder update pattern originated there. Everything else — session-cookie auth, Copilot tracking, PR review tools, popup UI, settings — was built from scratch.
+Inspired by [PR Live Folder](https://github.com/shiruten/pr-live-folder) by shiruten. The PR bookmark sync concept and incremental folder update pattern originated there. Everything else (session-cookie auth, Copilot tracking, PR review tools, the popup and settings) was built from scratch.
 
 ## License
 

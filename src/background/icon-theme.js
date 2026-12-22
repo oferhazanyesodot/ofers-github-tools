@@ -1,14 +1,14 @@
 /**
  * Toolbar icon theming.
  *
- * The toolbar icon follows the extension's own theme setting chosen in options:
+ * The toolbar icon follows the extension's own theme setting:
  *   light        → dark glyph
  *   dark         → white glyph
  *   hello-kitty  → pink glyph
  *   system       → follow the OS scheme (light → dark glyph, dark → white glyph)
  *
  * Service workers can't read `prefers-color-scheme`, so for the "system" theme
- * the popup/options pages (which are styled by prefers-color-scheme) report the
+ * the popup (styled by prefers-color-scheme) reports the
  * OS scheme, which we cache so "system" can be resolved even with no page open.
  */
 
@@ -51,14 +51,14 @@ export async function applyIconForTheme(theme, osScheme) {
     await chrome.action.setIcon({ path: paths });
     return;
   } catch (err) {
-    console.warn("[GitHub PR Bookmarks] setIcon(path) failed, trying imageData:", err.message);
+    console.warn("[Quickpull] setIcon(path) failed, trying imageData:", err.message);
   }
 
   try {
     const imageData = await loadImageData(paths);
     await chrome.action.setIcon({ imageData });
   } catch (err) {
-    console.warn("[GitHub PR Bookmarks] Failed to set toolbar icon:", err.message);
+    console.warn("[Quickpull] Failed to set toolbar icon:", err.message);
   }
 }
 

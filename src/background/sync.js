@@ -11,14 +11,14 @@ export async function syncPRs() {
   try {
     prs = await fetchPRs();
   } catch (error) {
-    console.warn("[GitHub PR Bookmarks] Fetch failed:", error.message);
+    console.warn("[Quickpull] Fetch failed:", error.message);
     await setStatus("error", error.message);
     return;
   }
 
   if (prs === null) {
     await setStatus("not_logged_in", "Not logged in to GitHub.");
-    await updatePRBadge(0);
+    await updatePRBadge([]);
     return;
   }
 
@@ -34,21 +34,22 @@ export async function syncPRs() {
     const isFirstSync = !prev.prListInitialized;
     const newPrUrls = isFirstSync ? [] : prs.filter((pr) => !prevUrls.has(pr.url)).map((pr) => pr.url);
 
-    // Prune the locally-read set to PRs still in the list, so it doesn't grow
-    // unbounded as PRs are merged/closed.
+    // Prune the locally-read set and open counts to PRs still in the list, so
+    // they don't grow unbounded as PRs are merged/closed.
     const currentUrls = new Set(prs.map((pr) => pr.url));
-    const prevRead = (await chrome.storage.local.get("readPRs")).readPRs || [];
-    const readPRs = prevRead.filter((url) => currentUrls.has(url));
+    const stored = await chrome.storage.local.get(["readPRs", "prOpens"]);
+    const readPRs = (stored.readPRs || []).filter((url) => currentUrls.has(url));
+    const prOpens = Object.fromEntries(Object.entries(stored.prOpens || {}).filter(([url]) => currentUrls.has(url)));
 
-    await chrome.storage.local.set({ prList: prs, newPrUrls, prListInitialized: true, readPRs });
-    await updatePRBadge(prs.length);
+    await chrome.storage.local.set({ prList: prs, newPrUrls, prListInitialized: true, readPRs, prOpens });
+    await updatePRBadge(prs);
     await setStatus("ok", `Synced ${prs.length} PRs at ${new Date().toLocaleTimeString()}`);
   } catch (error) {
-    console.error("[GitHub PR Bookmarks] Bookmark sync error:", error.message);
+    console.error("[Quickpull] Bookmark sync error:", error.message);
     await setStatus("error", error.message);
   }
 
   syncCopilotUsage().catch((error) => {
-    console.warn("[GitHub PR Bookmarks] Copilot usage sync failed:", error.message);
+    console.warn("[Quickpull] Copilot usage sync failed:", error.message);
   });
 }

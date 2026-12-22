@@ -1,5 +1,5 @@
 import { fetchCopilotUsage } from "../copilot/fetcher.js";
-import { calculateProjection } from "../copilot/projection.js";
+import { calculateProjection, WEEKENDS } from "../copilot/projection.js";
 import { getSettings } from "../shared/settings.js";
 import { checkCopilotThreshold } from "./notifications.js";
 import { updateCopilotBadge } from "./badge.js";
@@ -20,22 +20,29 @@ export async function syncCopilotUsage() {
     return;
   }
 
-  const projection = calculateProjection(usage, settings.copilotWorkDays);
-  await recordDailyUsage(usage);
+  const history = await recordDailyUsage(usage);
+  const projection = calculateProjection(usage, { weekend: WEEKENDS[settings.copilotWeekend], history });
   await chrome.storage.local.set({ copilotUsage: { ...usage, projection, error: null } });
   await updateCopilotBadge(projection.status, usage);
   await checkCopilotThreshold(usage, projection, settings);
 }
 
+/**
+ * Keep one snapshot per local day (the latest sync wins). Two months are kept
+ * so the forecast can read last cycle's pace early in a new cycle.
+ */
 async function recordDailyUsage(usage) {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const data = await chrome.storage.local.get("copilotHistory");
   const history = data.copilotHistory || [];
-  const entry = { date: today, used: usage.used, limit: usage.limit, percentage: usage.percentage };
+  const entry = { date: today, t: now.getTime(), used: usage.used, limit: usage.limit, percentage: usage.percentage };
   const existingIndex = history.findIndex((item) => item.date === today);
 
   if (existingIndex >= 0) history[existingIndex] = entry;
   else history.push(entry);
 
-  await chrome.storage.local.set({ copilotHistory: history.slice(-31) });
+  const kept = history.slice(-62);
+  await chrome.storage.local.set({ copilotHistory: kept });
+  return kept;
 }

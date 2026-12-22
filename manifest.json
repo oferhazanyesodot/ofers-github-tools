@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Ofer's GitHub Tools",
-  "version": "2.11.1",
-  "description": "Sync GitHub pull requests to bookmarks, track Copilot usage, and add practical pull request review tools.",
+  "name": "Quickpull",
+  "version": "3.0.0",
+  "description": "Search and open your GitHub pull requests fast. Plus bookmark sync, a Copilot usage forecast and PR review helpers.",
   "permissions": [
     "bookmarks",
     "alarms",
@@ -33,10 +33,6 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
-  },
-  "options_ui": {
-    "page": "src/options/options.html",
-    "open_in_tab": true
   },
   "content_scripts": [
     {

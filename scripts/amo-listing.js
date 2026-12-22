@@ -78,40 +78,42 @@ function multipart(fields, fileField, filePath) {
 }
 
 // ─── Listing content ─────────────────────────────────────────────────────────
-const SUMMARY = "Sync your open GitHub PRs to bookmarks, track Copilot usage, and add handy PR review tools — all from your existing GitHub session.";
+const SUMMARY = "Search and open your GitHub pull requests fast. Plus bookmark sync, a Copilot usage forecast and PR review helpers.";
 
-const DESCRIPTION = `Ofer's GitHub Tools bundles several personal GitHub productivity tools into one lightweight extension, powered entirely by your existing GitHub session. No OAuth, no tokens, no backend, no telemetry.
+const DESCRIPTION = `Quickpull puts your open GitHub pull requests a few keystrokes away. Open the popup, type a few letters, press Enter. It runs on the GitHub session you're already signed in with: no OAuth, no tokens, no backend, no telemetry.
+
+SEARCH-FIRST POPUP
+• Type to filter by title, repository, number or branch
+• Arrow keys to move, Enter to open, Ctrl+C to copy the link
+• Commands in the same box: sync now, copy all links, settings
+• Filter chips for each query (authored, review requested, …), pinned, unread and stacked PRs
+• Stacked PRs grouped together, top of the stack first
+• Light, dark and Hello Kitty themes, with six accent colors
+
+SETTINGS IN THE POPUP
+No separate settings page. The settings you change most are one click away, and you can search for any setting from the main search box.
+
+COPILOT USAGE FORECAST
+• Credits used this cycle and a forecast for the reset date, as a range
+• Counts your real working days, so weekends don't skew it
+• A daily budget that keeps you inside your limit
+• Optional threshold alerts and a toolbar badge
 
 PR BOOKMARK FOLDER
-Keeps a bookmark folder in sync with your open pull requests.
-• Automatic background sync every few minutes (configurable)
-• Pin/favorite important PRs so they stay on top
-• Group by repository, exclude noisy repos, and auto-archive stale PRs
-• Draft indicator, PR numbers, comment counts, and an "unread" dot
-• A "New" tag on PRs that appeared since the last sync
-• Desktop notifications for new PRs
-• Keyboard shortcut (Alt+Shift+P) to sync instantly
-
-COPILOT USAGE TRACKER
-Keep an eye on your GitHub Copilot credit consumption.
-• Visual usage bar for the current billing cycle
-• Burn-rate projection that estimates whether you'll run out before reset
-• Daily-usage sparkline trend
-• Optional threshold alerts and a toolbar badge that shifts color
+• A bookmark folder that stays in sync with your open PRs
+• Group by repository, stacks as subfolders, stale PRs moved aside
+• Desktop notifications for new PRs; Alt+Shift+P syncs instantly
 
 PR REVIEW TOOLS
-Small helpers injected right into GitHub's PR interface.
 • Toggle all files as viewed with one click
+• Auto-mark test files as viewed
 • Revert a single file to the base branch
 • Copy a ready-to-run command to reset a branch to any commit
 
-APPEARANCE
-• Light, dark, and system themes plus an accent color and a fun Hello Kitty theme
-• Adjustable density and font size
-• Settings auto-save as you change them
-
 HOW IT WORKS
-The extension reads your open PRs from github.com/pulls and your Copilot usage from your GitHub settings, using the session you're already signed in with. If you can see those pages in your browser, the extension works. Everything is processed locally — no data ever leaves your browser.`;
+Quickpull reads your open PRs from github.com/pulls and your Copilot usage from your GitHub settings, using the session you're already signed in with. If you can see those pages in your browser, Quickpull works. Everything is processed locally; no data leaves your browser.
+
+Quickpull was previously called "Ofer's GitHub Tools".`;
 
 // ─── Commands ────────────────────────────────────────────────────────────────
 async function get() {
@@ -142,9 +144,11 @@ async function describe() {
 }
 
 const SHOTS = [
-  { file: "store-assets/screenshot-1-themes.png", caption: "Popup in dark, light, and Hello Kitty themes" },
-  { file: "store-assets/screenshot-2-settings.png", caption: "Full settings — every feature is configurable" },
-  { file: "store-assets/screenshot-3-settings-light.png", caption: "Settings in light theme" },
+  { file: "store-assets/screenshot-1-popup.png", caption: "Your open pull requests, a few keystrokes away" },
+  { file: "store-assets/screenshot-2-search.png", caption: "Type to filter; Enter opens" },
+  { file: "store-assets/screenshot-3-settings.png", caption: "Settings live in the popup, and search finds them" },
+  { file: "store-assets/screenshot-4-copilot.png", caption: "A Copilot forecast that knows your work week" },
+  { file: "store-assets/screenshot-5-themes.png", caption: "Light, dark and Hello Kitty" },
 ];
 
 async function uploadShot(s, pos) {

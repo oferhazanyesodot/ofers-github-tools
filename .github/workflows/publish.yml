@@ -34,7 +34,7 @@ concurrency:
 
 env:
   MANIFEST: manifest.json
-  PACKAGE: dist/ofers-github-tools-{v}.zip # {v} = version. Not "ZIP": the zip command reads $ZIP as options.
+  PACKAGE: dist/quickpull-{v}.zip # {v} = version. Not "ZIP": the zip command reads $ZIP as options.
 
 jobs:
   publish:

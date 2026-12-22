@@ -1,7 +1,7 @@
 /**
  * Reports the OS color scheme (prefers-color-scheme) to the background so the
  * toolbar icon can follow the system when the extension theme is "system".
- * Runs from the popup/options pages, which have matchMedia; the service worker
+ * Runs from the popup, which has matchMedia; the service worker
  * does not.
  */
 

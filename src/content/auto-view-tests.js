@@ -19,7 +19,7 @@
   const patterns = globalThis.oferTestPatterns;
   if (!patterns || !window.oferTools) return;
 
-  const LOG = "[Ofer's GitHub Tools] auto-view tests:";
+  const LOG = "[Quickpull] auto-view tests:";
   // Don't click the same file again while GitHub is still applying the last click.
   const RETRY_MS = 5000;
   const SCAN_DELAY_MS = 300;

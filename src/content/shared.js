@@ -1,5 +1,5 @@
 /**
- * Shared utilities for Ofer's GitHub Tools content scripts.
+ * Shared utilities for Quickpull content scripts.
  *
  * Exposes a `window.oferTools` namespace with common helpers:
  *   - injectStyles()

@@ -1,6 +1,6 @@
 /**
  * Theme application — sets a `data-theme` attribute and an `--accent` CSS
- * variable on <html> so the popup and options pages can restyle themselves.
+ * variable on <html> so the popup can restyle itself.
  *
  * Themes:
  *  - system: follow the OS via prefers-color-scheme (no attribute set)
@@ -23,7 +23,7 @@ export function applyTheme(settings) {
   }
 
   // Hello Kitty forces its own accent; otherwise use the user's accent.
-  const accent = theme === "hello-kitty" ? "#ff5fa2" : settings?.accentColor || "#1f6feb";
+  const accent = theme === "hello-kitty" ? "#ff5fa2" : settings?.accentColor || "#ea580c";
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent-hover", shade(accent, -12));
   // Derive a soft tint of the accent for hover backgrounds / focus rings so
@@ -32,10 +32,6 @@ export function applyTheme(settings) {
 
   // Pick readable text color for on-accent surfaces (buttons).
   root.style.setProperty("--accent-fg", isLight(accent) ? "#1f2328" : "#ffffff");
-
-  // Base font size for the popup (clamped to a sensible range).
-  const fontSize = Math.max(11, Math.min(16, Number(settings?.fontSize) || 12));
-  root.style.setProperty("--popup-font-size", `${fontSize}px`);
 
   // Update the page favicon (options tab) to match the theme, if present.
   updateFavicon(theme);
@@ -61,7 +57,7 @@ function updateFavicon(theme) {
 
 function rgba(hex, alpha) {
   const value = hex.replace("#", "");
-  if (value.length !== 6) return `rgba(31,111,235,${alpha})`;
+  if (value.length !== 6) return `rgba(234,88,12,${alpha})`;
   const num = parseInt(value, 16);
   return `rgba(${num >> 16}, ${(num >> 8) & 0xff}, ${num & 0xff}, ${alpha})`;
 }

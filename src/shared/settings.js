@@ -5,6 +5,28 @@
 // Classic script shared with the content scripts; defines globalThis.oferTestPatterns.
 import "../content/test-patterns.js";
 
+const OLD_DEFAULT_ACCENT = "#1f6feb";
+
+/** The locale's weekend (Intl week info: 1 = Monday … 7 = Sunday), else Sat–Sun. */
+// Time zones of countries with a Friday–Saturday weekend. Browsers often run
+// with an en-US locale there, so the time zone is the better hint.
+const FRI_SAT_ZONES = new Set([
+  "Asia/Jerusalem", "Asia/Tel_Aviv", "Asia/Riyadh", "Asia/Kuwait", "Asia/Qatar", "Asia/Bahrain",
+  "Asia/Muscat", "Asia/Baghdad", "Asia/Amman", "Asia/Damascus", "Asia/Dhaka", "Africa/Cairo",
+  "Africa/Algiers", "Africa/Tripoli",
+]);
+
+function defaultWeekend() {
+  try {
+    if (FRI_SAT_ZONES.has(Intl.DateTimeFormat().resolvedOptions().timeZone)) return "fri-sat";
+    const locale = new Intl.Locale(globalThis.navigator?.language || "en-US");
+    const weekend = (locale.getWeekInfo?.() || locale.weekInfo)?.weekend || [];
+    if (weekend.includes(5) && weekend.includes(6) && !weekend.includes(7)) return "fri-sat";
+  } catch {
+    // Older browsers without Intl week info.
+  }
+  return "sat-sun";
+}
 const DEFAULT_TEST_PATTERNS = globalThis.oferTestPatterns.DEFAULT_PATTERNS.join("\n");
 
 export const DEFAULTS = {
@@ -15,9 +37,7 @@ export const DEFAULTS = {
   queries: [],
   intervalMinutes: 5,
   folderName: "GitHub PRs",
-  showDraftIndicator: true,
   showDraftPRs: true, // when false, draft PRs are hidden from the popup list
-  showCopyAllButton: true, // show the "Copy all URLs" button in the popup
   groupByRepo: false,
   notifications: true,
   staleThresholdDays: 0, // 0 = disabled, >0 = move to "Old PRs" subfolder
@@ -26,29 +46,19 @@ export const DEFAULTS = {
   pinnedPRs: [], // array of PR urls the user has pinned/favorited
   bookmarksEnabled: true, // when false, don't mirror PRs to a bookmark folder
   copilotTracking: true,
-  copilotWorkDays: 5, // 1-7, number of days per week you work
+  copilotWeekend: defaultWeekend(), // "sat-sun" | "fri-sat" | "none": days the Copilot forecast skips
   copilotAlertThreshold: 80, // percentage at which to show a notification (0 = disabled)
-  copilotCollapsed: false, // whether the copilot card is collapsed in popup
+  copilotCollapsed: true, // whether the Copilot details under the popup footer line are hidden
 
   // ─── Appearance ─────────────────────────────────────────────────────────
   theme: "system", // "system" | "light" | "dark" | "hello-kitty"
-  accentColor: "#1f6feb", // highlight color for bars, badges, primary buttons
+  accentColor: "#ea580c", // highlight color for bars, badges, primary buttons
   density: "comfortable", // "comfortable" | "compact"
-  fontSize: 12, // popup base font size in px (11-16)
 
   // ─── PR list display ──────────────────────────────────────────────────────
-  dateFormat: "relative", // "relative" (2d ago) | "absolute" (Sep 1, 2026)
   sortOrder: "updated", // "updated" | "created" | "title" | "repo"
-  showPRNumber: false, // prefix titles with #1234
-  maxPRs: 0, // 0 = show all, otherwise cap the list
-  showCommentCount: true, // show comment count
-  showUnread: true, // show a dot for PRs you haven't read yet
-  showCreatedAge: false, // show "opened Xd ago" (created) alongside updated time
-  showNewTag: true, // tag PRs that appeared since the previous sync
-  showRepoOwner: false, // show "owner/repo" instead of just "repo"
   groupBySharedBranch: false, // group PRs that share a branch name across 2+ repos ("linked branches")
   groupStacks: true, // group stacked PRs (a PR based on another listed PR's branch) in the popup and bookmarks
-  fullTimestampTooltip: false, // always show exact date-time in the age tooltip
   openInCurrentTab: false, // open PRs in the current tab instead of a new one
   reuseExistingTab: true, // focus an already-open tab for the PR instead of duplicating
 
@@ -58,7 +68,7 @@ export const DEFAULTS = {
 
   // ─── Badge ─────────────────────────────────────────────────────────────────
   badgeEnabled: true, // when false, no toolbar badge text is shown
-  badgeMode: "prCount", // "prCount" | "copilot"
+  badgeMode: "prCount", // "prCount" | "review" | "copilot"
 };
 
 /**
@@ -72,9 +82,7 @@ export async function getSettings() {
     queries: Array.isArray(s.queries) ? s.queries.filter((q) => typeof q === "string" && q.trim()) : DEFAULTS.queries,
     intervalMinutes: s.intervalMinutes || DEFAULTS.intervalMinutes,
     folderName: s.folderName || DEFAULTS.folderName,
-    showDraftIndicator: s.showDraftIndicator ?? DEFAULTS.showDraftIndicator,
     showDraftPRs: s.showDraftPRs ?? (s.hideDraftPRs != null ? !s.hideDraftPRs : DEFAULTS.showDraftPRs),
-    showCopyAllButton: s.showCopyAllButton ?? DEFAULTS.showCopyAllButton,
     groupByRepo: s.groupByRepo ?? DEFAULTS.groupByRepo,
     notifications: s.notifications ?? DEFAULTS.notifications,
     staleThresholdDays: s.staleThresholdDays ?? DEFAULTS.staleThresholdDays,
@@ -83,27 +91,21 @@ export async function getSettings() {
     pinnedPRs: Array.isArray(s.pinnedPRs) ? s.pinnedPRs : DEFAULTS.pinnedPRs,
     bookmarksEnabled: s.bookmarksEnabled ?? DEFAULTS.bookmarksEnabled,
     copilotTracking: s.copilotTracking ?? DEFAULTS.copilotTracking,
-    copilotWorkDays: s.copilotWorkDays ?? DEFAULTS.copilotWorkDays,
+    copilotWeekend: ["sat-sun", "fri-sat", "none"].includes(s.copilotWeekend)
+      ? s.copilotWeekend
+      : s.copilotWorkDays >= 7 ? "none" : DEFAULTS.copilotWeekend,
     copilotAlertThreshold: s.copilotAlertThreshold ?? DEFAULTS.copilotAlertThreshold,
     copilotCollapsed: s.copilotCollapsed ?? DEFAULTS.copilotCollapsed,
 
     theme: s.theme ?? DEFAULTS.theme,
-    accentColor: s.accentColor ?? DEFAULTS.accentColor,
+    // The pre-Quickpull default blue was saved with every settings change, so
+    // treat it as never chosen and move it to the new default.
+    accentColor: s.accentColor && s.accentColor !== OLD_DEFAULT_ACCENT ? s.accentColor : DEFAULTS.accentColor,
     density: s.density ?? DEFAULTS.density,
-    fontSize: s.fontSize ?? DEFAULTS.fontSize,
 
-    dateFormat: s.dateFormat ?? DEFAULTS.dateFormat,
     sortOrder: s.sortOrder ?? DEFAULTS.sortOrder,
-    showPRNumber: s.showPRNumber ?? DEFAULTS.showPRNumber,
-    maxPRs: s.maxPRs ?? DEFAULTS.maxPRs,
-    showCommentCount: s.showCommentCount ?? DEFAULTS.showCommentCount,
-    showUnread: s.showUnread ?? DEFAULTS.showUnread,
-    showCreatedAge: s.showCreatedAge ?? DEFAULTS.showCreatedAge,
-    showNewTag: s.showNewTag ?? DEFAULTS.showNewTag,
-    showRepoOwner: s.showRepoOwner ?? DEFAULTS.showRepoOwner,
     groupBySharedBranch: s.groupBySharedBranch ?? DEFAULTS.groupBySharedBranch,
     groupStacks: s.groupStacks ?? DEFAULTS.groupStacks,
-    fullTimestampTooltip: s.fullTimestampTooltip ?? DEFAULTS.fullTimestampTooltip,
     openInCurrentTab: s.openInCurrentTab ?? DEFAULTS.openInCurrentTab,
     reuseExistingTab: s.reuseExistingTab ?? DEFAULTS.reuseExistingTab,
 
